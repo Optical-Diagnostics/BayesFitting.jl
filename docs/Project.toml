@@ -3,4 +3,5 @@ Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 BayesFitting = "05fb8ae4-0a1d-428f-a5a0-40f234e78f93"
 
 [compat]
+BayesFitting = "0.1.0"
 Documenter = "1.20.0"
