@@ -53,6 +53,8 @@ function weighted_residual(model, input, data, params, w, ps::ParameterScaling; 
     end
 end
 
+
+
 # Residual for data without uncertainty: `yᵢ - model`, then one row per
 # `Uniform` bound. `Normal` priors are dropped, since there is no noise scale
 # to weigh them against. The wall is scaled by the RMS of the data.
@@ -84,8 +86,11 @@ end
 # The residual loops read the prediction under `@inbounds`.
 function check_prediction(pred, n)
     Base.require_one_based_indexing(pred)
-    length(pred) == n || throw(DimensionMismatch(
-        "model output has length $(length(pred)), data has length $n"))
+    length(pred) == n || throw(
+        DimensionMismatch(
+            "model output has length $(length(pred)), data has length $n"
+        )
+    )
     return nothing
 end
 
@@ -188,8 +193,8 @@ function create_nonlinear_problem(
     if w === nothing
         if any(p -> p isa Distribution && !(p isa Uniform) && !iszero(std(p)), params)
             @warn "No data uncertainty supplied; priors on the parameters are ignored " *
-                  "(`Uniform` bounds and pinned parameters are kept). " *
-                  "Pass `data` as distributions (e.g. `Normal.(y, σ)`) to use them."
+                "(`Uniform` bounds and pinned parameters are kept). " *
+                "Pass `data` as distributions (e.g. `Normal.(y, σ)`) to use them."
         end
         return _problem(unweighted_residual(model, input, data, params, ps), fuse, z0)
     else
@@ -210,7 +215,7 @@ function parameter_covariance(H, free)
     any(free) || return zeros(T, n), Σ, true
     if !all(isfinite, view(H, free, free))
         @warn "Hessian is not finite at the solution (a model derivative is infinite or " *
-              "NaN there); no uncertainties are available."
+            "NaN there); no uncertainties are available."
         Σ[free, free] .= T(NaN)
         return ifelse.(free, T(Inf), zero(T)), Σ, false
     end
@@ -228,43 +233,50 @@ function parameter_covariance(H, free)
     if nneg > 0
         ok = false
         @warn "Hessian is not positive definite at the solution: the fit is at a saddle " *
-              "or has not converged. Reported uncertainties are unreliable." negative_eigenvalues = nneg
+            "or has not converged. Reported uncertainties are unreliable." negative_eigenvalues = nneg
     end
     κ = amin > 0 && isfinite(amax) ? amax / amin : T(Inf)
     if κ > 1 / sqrt(eps(T))
         ok = false
         @warn "Hessian is ill-conditioned: some parameter combination is barely constrained " *
-              "by the data." cond = κ
+            "by the data." cond = κ
     end
     return sqrt.(abs.(diag(Σ))), Σ, ok
 end
 
 function fit_model(
-    model, input, data, params, method::LevenbergMarquardtFit;
-    disable_geodesic=Val(true), autodiff=AutoForwardDiff(), show_trace=Val(false),
-    trace_level=TraceWithJacobianConditionNumber(), maxiters=1000,
-    abstol=1.0e-6, reltol=1.0e-3,
-    termination_condition=AbsNormSafeBestTerminationMode(Base.Fix2(norm, 2); patience_steps=3, max_stalled_steps=3),
-    damping_initial=1.0, damping_increase_factor=2.0, damping_decrease_factor=3.0,
-    alg=LevenbergMarquardt(;
-        disable_geodesic, autodiff,
-        damping_initial, damping_increase_factor, damping_decrease_factor),
-    # Fusing needs ForwardDiff and no geodesic acceleration.
-    fuse=autodiff isa AutoForwardDiff && disable_geodesic isa Val{true},
-    approximate_uncertainties=false,
-    init=nothing,
-    scale=nothing
-)
+        model, input, data, params, method::LevenbergMarquardtFit;
+        disable_geodesic = Val(true), autodiff = AutoForwardDiff(), show_trace = Val(false),
+        trace_level = TraceWithJacobianConditionNumber(), maxiters = 1000,
+        abstol = 1.0e-6, reltol = 1.0e-3,
+        termination_condition = AbsNormSafeBestTerminationMode(
+            Base.Fix2(norm, 2);
+            patience_steps = 3, max_stalled_steps = 40
+        ),
+        damping_initial = 1.0, damping_increase_factor = 2.0, damping_decrease_factor = 3.0,
+        alg = LevenbergMarquardt(;
+            disable_geodesic, autodiff,
+            damping_initial, damping_increase_factor, damping_decrease_factor
+        ),
+        # Fusing needs ForwardDiff and no geodesic acceleration.
+        fuse = autodiff isa AutoForwardDiff && disable_geodesic isa Val{true},
+        approximate_uncertainties = false,
+        init = nothing,
+        scale = nothing
+    )
 
     w = inverse_sigmas(data)
     ps = ParameterScaling(params; scale)
     # Without per-point σ the noise scale is estimated from the residuals,
     # which needs more observations than fitted parameters.
     if w === nothing && length(data) <= count(ps.free)
-        throw(ArgumentError(
-            "$(length(data)) observations cannot determine $(count(ps.free)) free parameters " *
-            "and the noise level. Supply per-point uncertainties (`Normal.(y, σ)`), " *
-            "pin parameters with `Dirac`, or use more data."))
+        throw(
+            ArgumentError(
+                "$(length(data)) observations cannot determine $(count(ps.free)) free parameters " *
+                    "and the noise level. Supply per-point uncertainties (`Normal.(y, σ)`), " *
+                    "pin parameters with `Dirac`, or use more data."
+            )
+        )
     end
     prob = create_nonlinear_problem(model, input, data, params, w; fuse, init, ps)
 
